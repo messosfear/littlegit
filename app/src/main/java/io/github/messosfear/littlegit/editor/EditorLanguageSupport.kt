@@ -50,6 +50,9 @@ import io.github.rosemoe.sora.langs.monarch.registry.model.ThemeModel
 import io.github.rosemoe.sora.langs.monarch.registry.model.ThemeSource
 import io.github.dingyi222666.regex.GlobalRegexLib
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import io.github.rosemoe.sora.widget.schemes.SchemeDarcula
 
 /**
@@ -61,6 +64,12 @@ object EditorLanguageSupport {
     private const val TAG = "EditorLanguageSupport"
 
     private val lock = Any()
+
+    private val grammarsReady = CountDownLatch(1)
+
+    private val loader = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "grammar-loader").apply { isDaemon = true }
+    }
 
     @Volatile
     private var initialized = false
@@ -123,11 +132,18 @@ object EditorLanguageSupport {
         if (initialized) return
         synchronized(lock) {
             if (initialized) return
-            installRegexEngine()
             loadThemes(context.applicationContext)
-            registerGrammars()
             initialized = true
+            loader.execute {
+                installRegexEngine()
+                registerGrammars()
+                grammarsReady.countDown()
+            }
         }
+    }
+
+    private fun awaitGrammars() {
+        runCatching { grammarsReady.await(5, TimeUnit.SECONDS) }
     }
 
     private fun installRegexEngine() {
@@ -144,7 +160,7 @@ object EditorLanguageSupport {
                 val model = ThemeModel(ThemeSource("", name, json))
                 model.isDark = dark
                 ThemeRegistry.loadTheme(model, false)
-            }
+            }.onFailure { Log.w(TAG, "Theme $name not loaded: ${it.message}") }
         }
     }
 
@@ -208,6 +224,7 @@ object EditorLanguageSupport {
 
     fun languageFor(fileName: String): Language? {
         val id = languageIdFor(fileName) ?: return null
+        awaitGrammars()
         return runCatching {
             MonarchLanguage.create(id, false).apply {
                 tabSize = 4
