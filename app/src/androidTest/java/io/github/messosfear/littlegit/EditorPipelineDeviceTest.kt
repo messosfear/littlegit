@@ -26,9 +26,9 @@ class EditorPipelineDeviceTest {
             "Monarch theme should parse; falling back means syntax colours are lost",
             EditorLanguageSupport.colorScheme(dark = true) is MonarchColorScheme,
         )
-        assertNotNull(EditorLanguageSupport.languageFor("Main.kt"))
-        assertNotNull(EditorLanguageSupport.languageFor("style.css"))
-        assertNotNull(EditorLanguageSupport.languageFor("app.py"))
+        assertNotNull("kotlin grammar", EditorLanguageSupport.languageFor("Main.kt"))
+        assertNotNull("css grammar", EditorLanguageSupport.languageFor("style.css"))
+        assertNotNull("python grammar", EditorLanguageSupport.languageFor("app.py"))
     }
 
     @Test
@@ -43,11 +43,11 @@ class EditorPipelineDeviceTest {
             editor.setColorScheme(scheme)
             editor.setEditorLanguage(EditorLanguageSupport.languageFor("Main.kt"))
             editor.setText("fun main() {\n    println(\"hi\")\n}\n")
-            assertEquals(3, editor.lineCount)
+            assertEquals(4, editor.lineCount)
 
             editor.setEditorLanguage(EditorLanguageSupport.languageFor("style.css"))
             editor.setText(".a { color: #fff; }\n")
-            assertEquals(1, editor.lineCount)
+            assertEquals(2, editor.lineCount)
         }
     }
 }

@@ -225,12 +225,14 @@ object EditorLanguageSupport {
     fun languageFor(fileName: String): Language? {
         val id = languageIdFor(fileName) ?: return null
         awaitGrammars()
+        // Grammars are registered under their scope name, not the short id.
         return runCatching {
-            MonarchLanguage.create(id, false).apply {
+            MonarchLanguage.create("source.$id", false).apply {
                 tabSize = 4
                 useTab = false
             }
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "Language source.$id unavailable: ${it.message}") }
+            .getOrNull()
     }
 
     fun colorScheme(dark: Boolean): EditorColorScheme {
