@@ -2,6 +2,7 @@ package io.github.messosfear.littlegit.editor
 
 import android.content.Context
 import android.util.Log
+import io.github.dingyi222666.monarch.language.Language as MonarchGrammarLanguage
 import io.github.dingyi222666.monarch.languages.BatLanguage
 import io.github.dingyi222666.monarch.languages.ClojureLanguage
 import io.github.dingyi222666.monarch.languages.CppLanguage
@@ -44,8 +45,10 @@ import io.github.rosemoe.sora.langs.monarch.MonarchLanguage
 import io.github.rosemoe.sora.langs.monarch.registry.MonarchGrammarRegistry
 import io.github.rosemoe.sora.langs.monarch.registry.ThemeRegistry
 import io.github.rosemoe.sora.langs.monarch.registry.dsl.monarchLanguages
+import io.github.rosemoe.sora.langs.monarch.registry.model.GrammarDefinition
 import io.github.rosemoe.sora.langs.monarch.registry.model.ThemeModel
 import io.github.rosemoe.sora.langs.monarch.registry.model.ThemeSource
+import io.github.dingyi222666.regex.GlobalRegexLib
 import io.github.rosemoe.sora.widget.schemes.EditorColorScheme
 import io.github.rosemoe.sora.widget.schemes.SchemeDarcula
 
@@ -127,14 +130,9 @@ object EditorLanguageSupport {
         }
     }
 
-    /**
-     * Android's java.util.regex rejects some character classes used by the
-     * Monarch grammars (for example CSS `[^[0-9a-fA-F]`), which aborts grammar
-     * loading. RE2 accepts them, so it is used for grammar compilation.
-     */
     private fun installRegexEngine() {
-        runCatching { GlobalRegexLib.defaultRegexLib = Re2JRegexLib() }
-            .onFailure { Log.w(TAG, "RE2 regex engine unavailable, using java.util.regex", it) }
+        runCatching { GlobalRegexLib.defaultRegexLib = MonarchRegexLib() }
+            .onFailure { Log.w(TAG, "Falling back to the default regex engine", it) }
     }
 
     private fun loadThemes(context: Context) {
@@ -151,44 +149,7 @@ object EditorLanguageSupport {
     }
 
     private fun registerGrammars() {
-        val definitions = monarchLanguages {
-            language("java") { monarchLanguage = JavaLanguage; defaultScopeName() }
-            language("kotlin") { monarchLanguage = KotlinLanguage; defaultScopeName() }
-            language("python") { monarchLanguage = PythonLanguage; defaultScopeName() }
-            language("javascript") { monarchLanguage = JavascriptLanguage; defaultScopeName() }
-            language("typescript") { monarchLanguage = TypescriptLanguage; defaultScopeName() }
-            language("html") { monarchLanguage = HtmlLanguage; defaultScopeName() }
-            language("css") { monarchLanguage = CssLanguage; defaultScopeName() }
-            language("scss") { monarchLanguage = ScssLanguage; defaultScopeName() }
-            language("less") { monarchLanguage = LessLanguage; defaultScopeName() }
-            language("markdown") { monarchLanguage = MarkdownLanguage; defaultScopeName() }
-            language("shell") { monarchLanguage = ShellLanguage; defaultScopeName() }
-            language("yaml") { monarchLanguage = YamlLanguage; defaultScopeName() }
-            language("xml") { monarchLanguage = XmlLanguage; defaultScopeName() }
-            language("sql") { monarchLanguage = SqlLanguage; defaultScopeName() }
-            language("cpp") { monarchLanguage = CppLanguage; defaultScopeName() }
-            language("csharp") { monarchLanguage = CsharpLanguage; defaultScopeName() }
-            language("go") { monarchLanguage = GoLanguage; defaultScopeName() }
-            language("rust") { monarchLanguage = RustLanguage; defaultScopeName() }
-            language("ruby") { monarchLanguage = RubyLanguage; defaultScopeName() }
-            language("php") { monarchLanguage = PhpLanguage; defaultScopeName() }
-            language("swift") { monarchLanguage = SwiftLanguage; defaultScopeName() }
-            language("dart") { monarchLanguage = DartLanguage; defaultScopeName() }
-            language("lua") { monarchLanguage = LuaLanguage; defaultScopeName() }
-            language("perl") { monarchLanguage = PerlLanguage; defaultScopeName() }
-            language("r") { monarchLanguage = RLanguage; defaultScopeName() }
-            language("scala") { monarchLanguage = ScalaLanguage; defaultScopeName() }
-            language("clojure") { monarchLanguage = ClojureLanguage; defaultScopeName() }
-            language("julia") { monarchLanguage = JuliaLanguage; defaultScopeName() }
-            language("tcl") { monarchLanguage = TclLanguage; defaultScopeName() }
-            language("vb") { monarchLanguage = VbLanguage; defaultScopeName() }
-            language("pascal") { monarchLanguage = PascalLanguage; defaultScopeName() }
-            language("protobuf") { monarchLanguage = ProtobufLanguage; defaultScopeName() }
-            language("graphql") { monarchLanguage = GraphqlLanguage; defaultScopeName() }
-            language("bat") { monarchLanguage = BatLanguage; defaultScopeName() }
-            language("powershell") { monarchLanguage = PowershellLanguage; defaultScopeName() }
-            language("dockerfile") { monarchLanguage = DockerfileLanguage; defaultScopeName() }
-        }.build()
+        val definitions = grammarDefinitions()
 
         var loaded = 0
         definitions.forEach { definition ->
@@ -198,6 +159,45 @@ object EditorLanguageSupport {
         }
         Log.i(TAG, "Loaded $loaded of ${definitions.size} grammars")
     }
+
+    internal fun grammarDefinitions(): List<GrammarDefinition<MonarchGrammarLanguage>> = monarchLanguages {
+        language("java") { monarchLanguage = JavaLanguage; defaultScopeName() }
+        language("kotlin") { monarchLanguage = KotlinLanguage; defaultScopeName() }
+        language("python") { monarchLanguage = PythonLanguage; defaultScopeName() }
+        language("javascript") { monarchLanguage = JavascriptLanguage; defaultScopeName() }
+        language("typescript") { monarchLanguage = TypescriptLanguage; defaultScopeName() }
+        language("html") { monarchLanguage = HtmlLanguage; defaultScopeName() }
+        language("css") { monarchLanguage = CssLanguage; defaultScopeName() }
+        language("scss") { monarchLanguage = ScssLanguage; defaultScopeName() }
+        language("less") { monarchLanguage = LessLanguage; defaultScopeName() }
+        language("markdown") { monarchLanguage = MarkdownLanguage; defaultScopeName() }
+        language("shell") { monarchLanguage = ShellLanguage; defaultScopeName() }
+        language("yaml") { monarchLanguage = YamlLanguage; defaultScopeName() }
+        language("xml") { monarchLanguage = XmlLanguage; defaultScopeName() }
+        language("sql") { monarchLanguage = SqlLanguage; defaultScopeName() }
+        language("cpp") { monarchLanguage = CppLanguage; defaultScopeName() }
+        language("csharp") { monarchLanguage = CsharpLanguage; defaultScopeName() }
+        language("go") { monarchLanguage = GoLanguage; defaultScopeName() }
+        language("rust") { monarchLanguage = RustLanguage; defaultScopeName() }
+        language("ruby") { monarchLanguage = RubyLanguage; defaultScopeName() }
+        language("php") { monarchLanguage = PhpLanguage; defaultScopeName() }
+        language("swift") { monarchLanguage = SwiftLanguage; defaultScopeName() }
+        language("dart") { monarchLanguage = DartLanguage; defaultScopeName() }
+        language("lua") { monarchLanguage = LuaLanguage; defaultScopeName() }
+        language("perl") { monarchLanguage = PerlLanguage; defaultScopeName() }
+        language("r") { monarchLanguage = RLanguage; defaultScopeName() }
+        language("scala") { monarchLanguage = ScalaLanguage; defaultScopeName() }
+        language("clojure") { monarchLanguage = ClojureLanguage; defaultScopeName() }
+        language("julia") { monarchLanguage = JuliaLanguage; defaultScopeName() }
+        language("tcl") { monarchLanguage = TclLanguage; defaultScopeName() }
+        language("vb") { monarchLanguage = VbLanguage; defaultScopeName() }
+        language("pascal") { monarchLanguage = PascalLanguage; defaultScopeName() }
+        language("protobuf") { monarchLanguage = ProtobufLanguage; defaultScopeName() }
+        language("graphql") { monarchLanguage = GraphqlLanguage; defaultScopeName() }
+        language("bat") { monarchLanguage = BatLanguage; defaultScopeName() }
+        language("powershell") { monarchLanguage = PowershellLanguage; defaultScopeName() }
+        language("dockerfile") { monarchLanguage = DockerfileLanguage; defaultScopeName() }
+    }.build()
 
     fun languageIdFor(fileName: String): String? {
         val lower = fileName.lowercase()

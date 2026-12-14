@@ -13,7 +13,6 @@ okhttp = "4.12.0"
 coroutines = "1.9.0"
 soraEditor = "0.23.6"
 monarchLanguagePack = "1.0.2"
-monarchRegexRe2j = "1.0.2"
 junit = "4.13.2"
 json = "20240303"
 slf4j = "2.0.16"
@@ -44,7 +43,6 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor", version.ref = "soraEditor" }
 sora-language-monarch = { group = "io.github.Rosemoe.sora-editor", name = "language-monarch", version.ref = "soraEditor" }
 monarch-language-pack = { group = "io.github.dingyi222666.monarch", name = "monarch-language-pack", version.ref = "monarchLanguagePack" }
-monarch-regex-re2j = { group = "io.github.dingyi222666.regex-lib", name = "regex-lib-re2j", version.ref = "monarchRegexRe2j" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }

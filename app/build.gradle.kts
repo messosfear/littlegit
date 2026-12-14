@@ -118,7 +118,6 @@ dependencies {
     implementation(libs.sora.editor)
     implementation(libs.sora.language.monarch)
     implementation(libs.monarch.language.pack)
-    implementation(libs.monarch.regex.re2j)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
