@@ -35,3 +35,25 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Tests use real temporary repositories (`TemporaryFolder`), never mocks. The
   LFS HTTP client is tested with OkHttp `MockWebServer`.
 - Keep `GitOps` free of Android UI concerns so it stays unit-testable.
+
+## Editor language support
+
+- Grammars come from `monarch-language-pack` and are registered under their
+  scope name (`source.<id>`), so `MonarchLanguage.create` must be called with
+  `"source.$id"`, never the short id.
+- Android's regex engine rejects JavaScript-style patterns used by the CSS,
+  SCSS, Less, C#, Scala, Protobuf, Tcl and Dockerfile grammars (literal `[`
+  inside a class, bare `{`/`}`). `MonarchRegexLib` escapes those before
+  compiling; `GrammarLoadingTest` compiles every registered grammar on the JVM
+  as a regression check.
+- Grammar compilation runs on a background thread started from
+  `EditorLanguageSupport.initialize`; `languageFor` waits for it briefly.
+
+## Emulator checks
+
+`.github/workflows/emulator-smoke.yml` boots an API 34 emulator, runs the
+instrumented tests (`GitOpsDeviceTest`, `EditorPipelineDeviceTest`), then
+launches the app and fails if the process dies or logcat shows a fatal
+exception. Artefacts: `emulator-diagnostics` (logcat, screenshot, test output).
+Local verification of Android-only behaviour needs this workflow; the JVM unit
+tests cannot catch regex or theme parsing differences.
