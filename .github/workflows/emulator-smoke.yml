@@ -54,12 +54,12 @@ jobs:
             -no-snapshot -camera-back none -camera-front none
           script: |
             set +e
-            PACKAGE=io.github.messosfear.littlegit.debug
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
-            adb shell am start -W -n "$PACKAGE/io.github.messosfear.littlegit.MainActivity"
+            adb shell am start -W -n io.github.messosfear.littlegit.debug/io.github.messosfear.littlegit.MainActivity > start.txt
             sleep 25
-            if adb shell pidof "$PACKAGE" > pid.txt; then echo "PROCESS_ALIVE" >> pid.txt; else echo "PROCESS_DEAD" > pid.txt; fi
+            adb shell pidof io.github.messosfear.littlegit.debug > pid.txt
+            if [ -s pid.txt ]; then echo "PROCESS_ALIVE" >> pid.txt; else echo "PROCESS_DEAD" > pid.txt; fi
             adb logcat -d > logcat.txt
             adb exec-out screencap -p > screen.png
             grep -c "FATAL EXCEPTION" logcat.txt > crashcount.txt || echo 0 > crashcount.txt
@@ -73,6 +73,7 @@ jobs:
             logcat.txt
             pid.txt
             crashcount.txt
+            start.txt
             screen.png
           if-no-files-found: warn
           retention-days: 14
@@ -84,6 +85,8 @@ jobs:
           echo "--- crashcount.txt"; cat crashcount.txt || true
           if grep -q PROCESS_DEAD pid.txt 2>/dev/null; then
             echo "::error::App process is not running after launch"
+            cat start.txt || true
+            exit 1
           fi
           if [ -f crashcount.txt ] && [ "$(cat crashcount.txt)" != "0" ]; then
             echo "::error::FATAL EXCEPTION found in logcat"
