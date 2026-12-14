@@ -56,12 +56,13 @@ jobs:
             set +e
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
-            adb shell am start -W -n io.github.messosfear.littlegit.debug/io.github.messosfear.littlegit.MainActivity > start.txt
+            adb shell am start -W -n io.github.messosfear.littlegit.debug/io.github.messosfear.littlegit.MainActivity > start.txt || true
             sleep 25
-            adb shell pidof io.github.messosfear.littlegit.debug > pid.txt
+            adb shell pidof io.github.messosfear.littlegit.debug > pid.txt || true
             if [ -s pid.txt ]; then echo "PROCESS_ALIVE" >> pid.txt; else echo "PROCESS_DEAD" > pid.txt; fi
-            adb logcat -d > logcat.txt
-            adb exec-out screencap -p > screen.png
+            adb logcat -d > logcat.txt || true
+            adb logcat -d -b crash > crash.txt || true
+            adb exec-out screencap -p > screen.png || true
             grep -c "FATAL EXCEPTION" logcat.txt > crashcount.txt || echo 0 > crashcount.txt
 
       - name: Upload diagnostics
@@ -73,6 +74,7 @@ jobs:
             logcat.txt
             pid.txt
             crashcount.txt
+            crash.txt
             start.txt
             screen.png
           if-no-files-found: warn
@@ -86,6 +88,11 @@ jobs:
           if grep -q PROCESS_DEAD pid.txt 2>/dev/null; then
             echo "::error::App process is not running after launch"
             cat start.txt || true
+            exit 1
+          fi
+          if grep -q "FATAL EXCEPTION" crash.txt 2>/dev/null; then
+            echo "::error::FATAL EXCEPTION in crash buffer"
+            cat crash.txt
             exit 1
           fi
           if [ -f crashcount.txt ] && [ "$(cat crashcount.txt)" != "0" ]; then
