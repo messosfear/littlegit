@@ -1,6 +1,7 @@
 package io.github.messosfear.littlegit.editor
 
 import android.content.Context
+import android.util.Log
 import io.github.dingyi222666.monarch.languages.BatLanguage
 import io.github.dingyi222666.monarch.languages.ClojureLanguage
 import io.github.dingyi222666.monarch.languages.CppLanguage
@@ -53,6 +54,8 @@ import io.github.rosemoe.sora.widget.schemes.SchemeDarcula
  * themes (Quiet Light and Darcula).
  */
 object EditorLanguageSupport {
+
+    private const val TAG = "EditorLanguageSupport"
 
     private val lock = Any()
 
@@ -117,10 +120,21 @@ object EditorLanguageSupport {
         if (initialized) return
         synchronized(lock) {
             if (initialized) return
+            installRegexEngine()
             loadThemes(context.applicationContext)
             registerGrammars()
             initialized = true
         }
+    }
+
+    /**
+     * Android's java.util.regex rejects some character classes used by the
+     * Monarch grammars (for example CSS `[^[0-9a-fA-F]`), which aborts grammar
+     * loading. RE2 accepts them, so it is used for grammar compilation.
+     */
+    private fun installRegexEngine() {
+        runCatching { GlobalRegexLib.defaultRegexLib = Re2JRegexLib() }
+            .onFailure { Log.w(TAG, "RE2 regex engine unavailable, using java.util.regex", it) }
     }
 
     private fun loadThemes(context: Context) {
@@ -137,7 +151,7 @@ object EditorLanguageSupport {
     }
 
     private fun registerGrammars() {
-        val grammars = monarchLanguages {
+        val definitions = monarchLanguages {
             language("java") { monarchLanguage = JavaLanguage; defaultScopeName() }
             language("kotlin") { monarchLanguage = KotlinLanguage; defaultScopeName() }
             language("python") { monarchLanguage = PythonLanguage; defaultScopeName() }
@@ -174,8 +188,15 @@ object EditorLanguageSupport {
             language("bat") { monarchLanguage = BatLanguage; defaultScopeName() }
             language("powershell") { monarchLanguage = PowershellLanguage; defaultScopeName() }
             language("dockerfile") { monarchLanguage = DockerfileLanguage; defaultScopeName() }
+        }.build()
+
+        var loaded = 0
+        definitions.forEach { definition ->
+            runCatching { MonarchGrammarRegistry.INSTANCE.loadGrammar(definition) }
+                .onSuccess { loaded++ }
+                .onFailure { Log.w(TAG, "Grammar ${definition.scopeName} skipped: ${it.message}") }
         }
-        MonarchGrammarRegistry.INSTANCE.loadGrammars(grammars)
+        Log.i(TAG, "Loaded $loaded of ${definitions.size} grammars")
     }
 
     fun languageIdFor(fileName: String): String? {

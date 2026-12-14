@@ -85,6 +85,8 @@ jobs:
         run: |
           echo "--- pid.txt"; cat pid.txt || true
           echo "--- crashcount.txt"; cat crashcount.txt || true
+          echo "--- app log"
+          grep -E "EditorLanguageSupport|Displayed io.github|AndroidRuntime" logcat.txt | head -40 || true
           if grep -q PROCESS_DEAD pid.txt 2>/dev/null; then
             echo "::error::App process is not running after launch"
             cat start.txt || true
