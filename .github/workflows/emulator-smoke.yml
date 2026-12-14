@@ -54,6 +54,7 @@ jobs:
             -no-snapshot -camera-back none -camera-front none
           script: |
             set +e
+            ./gradlew :app:connectedDebugAndroidTest --console=plain | tee instrumented.txt
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
             adb shell am start -W -n io.github.messosfear.littlegit.debug/io.github.messosfear.littlegit.MainActivity > start.txt || true
@@ -77,16 +78,23 @@ jobs:
             crash.txt
             start.txt
             screen.png
+            instrumented.txt
+            app/build/reports/androidTests/connected/**
           if-no-files-found: warn
           retention-days: 14
 
       - name: Report crash
         if: always()
         run: |
+          echo "--- instrumented tests"; tail -30 instrumented.txt || true
           echo "--- pid.txt"; cat pid.txt || true
           echo "--- crashcount.txt"; cat crashcount.txt || true
           echo "--- app log"
           grep -E "EditorLanguageSupport|Displayed io.github|AndroidRuntime" logcat.txt | head -40 || true
+          if grep -qE "FAILED|tests? failed" instrumented.txt 2>/dev/null; then
+            echo "::error::Instrumented tests failed"
+            exit 1
+          fi
           if grep -q PROCESS_DEAD pid.txt 2>/dev/null; then
             echo "::error::App process is not running after launch"
             cat start.txt || true

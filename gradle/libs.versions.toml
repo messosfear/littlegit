@@ -14,6 +14,8 @@ coroutines = "1.9.0"
 soraEditor = "0.23.6"
 monarchLanguagePack = "1.0.2"
 junit = "4.13.2"
+androidxTestJunit = "1.2.1"
+androidxTestRunner = "1.6.2"
 json = "20240303"
 slf4j = "2.0.16"
 
@@ -45,6 +47,8 @@ sora-language-monarch = { group = "io.github.Rosemoe.sora-editor", name = "langu
 monarch-language-pack = { group = "io.github.dingyi222666.monarch", name = "monarch-language-pack", version.ref = "monarchLanguagePack" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestJunit" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 json = { group = "org.json", name = "json", version.ref = "json" }
 slf4j-simple = { group = "org.slf4j", name = "slf4j-simple", version.ref = "slf4j" }
