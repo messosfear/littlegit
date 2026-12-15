@@ -1,0 +1,112 @@
+name: Emulator smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/android-git-client]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Launch app on emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Launch on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: >-
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+            -no-snapshot -camera-back none -camera-front none
+          script: |
+            set +e
+            ./gradlew :app:connectedDebugAndroidTest --console=plain | tee instrumented.txt
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n io.github.messosfear.littlegit.debug/io.github.messosfear.littlegit.MainActivity > start.txt || true
+            sleep 25
+            adb shell pidof io.github.messosfear.littlegit.debug > pid.txt || true
+            if [ -s pid.txt ]; then echo "PROCESS_ALIVE" >> pid.txt; else echo "PROCESS_DEAD" > pid.txt; fi
+            adb logcat -d > logcat.txt || true
+            adb logcat -d -b crash > crash.txt || true
+            adb exec-out screencap -p > screen.png || true
+            grep -c "FATAL EXCEPTION" logcat.txt > crashcount.txt || echo 0 > crashcount.txt
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: emulator-diagnostics
+          path: |
+            logcat.txt
+            pid.txt
+            crashcount.txt
+            crash.txt
+            start.txt
+            screen.png
+            instrumented.txt
+            app/build/reports/androidTests/connected/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report crash
+        if: always()
+        run: |
+          echo "--- instrumented tests"; tail -30 instrumented.txt || true
+          echo "--- pid.txt"; cat pid.txt || true
+          echo "--- crashcount.txt"; cat crashcount.txt || true
+          echo "--- app log"
+          grep -E "EditorLanguageSupport|Displayed io.github|AndroidRuntime" logcat.txt | head -40 || true
+          if grep -qE "FAILED|tests? failed" instrumented.txt 2>/dev/null; then
+            echo "::error::Instrumented tests failed"
+            exit 1
+          fi
+          if grep -q PROCESS_DEAD pid.txt 2>/dev/null; then
+            echo "::error::App process is not running after launch"
+            cat start.txt || true
+            exit 1
+          fi
+          if grep -q "FATAL EXCEPTION" crash.txt 2>/dev/null; then
+            echo "::error::FATAL EXCEPTION in crash buffer"
+            cat crash.txt
+            exit 1
+          fi
+          if [ -f crashcount.txt ] && [ "$(cat crashcount.txt)" != "0" ]; then
+            echo "::error::FATAL EXCEPTION found in logcat"
+            sed -n '/FATAL EXCEPTION/,+40p' logcat.txt
+            exit 1
+          fi
