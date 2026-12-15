@@ -49,6 +49,14 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Grammar compilation runs on a background thread started from
   `EditorLanguageSupport.initialize`; `languageFor` waits for it briefly.
 
+## Debug signing
+
+- `keystore/littlegit-debug.jks` (alias `littlegit-debug`, password `littlegit`)
+  is committed and used by the `debug` signing config, so local and CI debug
+  APKs are interchangeable. `android-debug.yml` checks the APK's SHA-256
+  certificate digest; regenerating the key breaks that check and forces every
+  device to uninstall once.
+
 ## Files tab
 
 - `GitOps` file operations (`createFile`, `createDirectory`, `rename`, `delete`,

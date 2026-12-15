@@ -47,6 +47,26 @@ The tests exercise the real JGit stack against temporary repositories: clone,
 branch, stage, commit, push, pull, the LFS clean filter, pointer handling and
 the LFS batch API (against a mock HTTP server). No mocks are used for Git.
 
+### Debug signing
+
+Debug builds are signed with the key committed at `keystore/littlegit-debug.jks`
+(alias `littlegit-debug`, store and key password `littlegit`, certificate
+SHA-256 `ee8f97020221d8fff5eb8971abb3d6c7d48837d3c0ad14a280f611dba9417a3d`).
+Because every machine and CI use that key, a debug APK downloaded from a
+workflow installs over a debug APK built locally, keeping app data. The key is
+public on purpose and is only for debug builds; release builds read
+`keystore.properties` as before.
+
+If a device already has a debug build signed with a different key, uninstall it
+once before installing the new APK:
+
+```bash
+adb uninstall io.github.messosfear.littlegit.debug
+```
+
+Do not regenerate the keystore: the `android-debug.yml` workflow fails when the
+APK signature no longer matches the committed key.
+
 A GitHub Actions workflow (`.github/workflows/android-debug.yml`) runs the tests,
 builds the debug APK on every push and pull request, and uploads it as the
 `littlegit-debug-apk` artifact.

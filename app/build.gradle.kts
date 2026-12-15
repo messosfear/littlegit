@@ -29,6 +29,14 @@ android {
     }
 
     signingConfigs {
+        // A checked-in key keeps debug builds from CI and every developer
+        // installable over each other; the default debug key is per machine.
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/littlegit-debug.jks")
+            storePassword = "littlegit"
+            keyAlias = "littlegit-debug"
+            keyPassword = "littlegit"
+        }
         if (keystoreProperties.getProperty("storeFile") != null) {
             create("release") {
                 storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
