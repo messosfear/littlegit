@@ -44,6 +44,12 @@ class FilesTabDeviceTest {
         return dir
     }
 
+    private fun waitForText(text: String) {
+        rule.waitUntil(TIMEOUT) {
+            rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     private fun showRepo(repo: File) {
         val container = AppContainer(context)
         rule.setContent {
@@ -56,10 +62,9 @@ class FilesTabDeviceTest {
                 )
             }
         }
+        waitForText(context.getString(R.string.tab_files))
         rule.onNodeWithText(context.getString(R.string.tab_files)).performClick()
-        rule.waitUntil(TIMEOUT) {
-            rule.onAllNodesWithText("README.md").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("README.md")
     }
 
     private fun waitForFile(file: File, present: Boolean = true) {
@@ -72,7 +77,9 @@ class FilesTabDeviceTest {
         showRepo(repo)
 
         rule.onNodeWithText("README.md").performTouchInput { longClick() }
+        waitForText(context.getString(R.string.files_new_file))
         rule.onNodeWithText(context.getString(R.string.files_new_file)).performClick()
+        waitForText(context.getString(R.string.files_new_file_title))
         rule.onNode(hasSetTextAction()).performTextInput("notes.txt")
         rule.onNodeWithText(context.getString(R.string.files_create_action)).performClick()
 
@@ -80,11 +87,11 @@ class FilesTabDeviceTest {
         waitForFile(created)
         assertTrue(created.isFile)
 
-        rule.waitUntil(TIMEOUT) {
-            rule.onAllNodesWithText("notes.txt").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("notes.txt")
         rule.onNodeWithText("notes.txt").performTouchInput { longClick() }
-        rule.onNodeWithText(context.getString(R.string.files_rename)).performClick()
+        waitForText(context.getString(R.string.files_rename_menu))
+        rule.onNodeWithText(context.getString(R.string.files_rename_menu)).performClick()
+        waitForText(context.getString(R.string.files_rename_title, "notes.txt"))
         rule.onNode(hasSetTextAction()).performTextClearance()
         rule.onNode(hasSetTextAction()).performTextInput("todo.txt")
         rule.onNodeWithText(context.getString(R.string.files_rename)).performClick()
@@ -93,11 +100,11 @@ class FilesTabDeviceTest {
         waitForFile(renamed)
         assertFalse(created.exists())
 
-        rule.waitUntil(TIMEOUT) {
-            rule.onAllNodesWithText("todo.txt").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("todo.txt")
         rule.onNodeWithText("todo.txt").performTouchInput { longClick() }
-        rule.onNodeWithText(context.getString(R.string.files_delete)).performClick()
+        waitForText(context.getString(R.string.files_delete_menu))
+        rule.onNodeWithText(context.getString(R.string.files_delete_menu)).performClick()
+        waitForText(context.getString(R.string.files_delete_title, "todo.txt"))
         rule.onNodeWithText(context.getString(R.string.files_delete)).performClick()
 
         waitForFile(renamed, present = false)
@@ -111,14 +118,10 @@ class FilesTabDeviceTest {
 
         rule.onNodeWithText(context.getString(R.string.files_up)).performClick()
 
-        rule.waitUntil(TIMEOUT) {
-            rule.onAllNodesWithText(repo.name).fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText(repo.name)
         rule.onNodeWithText(context.getString(R.string.files_back_to_project)).performClick()
 
-        rule.waitUntil(TIMEOUT) {
-            rule.onAllNodesWithText("README.md").fetchSemanticsNodes().isNotEmpty()
-        }
+        waitForText("README.md")
     }
 
     private companion object {

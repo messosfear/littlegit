@@ -755,12 +755,12 @@ private fun FilesTab(
                         importer.launch(arrayOf("*/*"))
                     }
                     if (pressed != null) {
-                        FilesSheetItem(Icons.Filled.DriveFileRenameOutline, stringResource(R.string.files_rename)) {
+                        FilesSheetItem(Icons.Filled.DriveFileRenameOutline, stringResource(R.string.files_rename_menu)) {
                             target = null
                             sheetForCurrentDir = false
                             prompt = FilesPrompt.Rename(pressed)
                         }
-                        FilesSheetItem(Icons.Filled.DeleteOutline, stringResource(R.string.files_delete)) {
+                        FilesSheetItem(Icons.Filled.DeleteOutline, stringResource(R.string.files_delete_menu)) {
                             target = null
                             sheetForCurrentDir = false
                             prompt = FilesPrompt.Delete(pressed)

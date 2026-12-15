@@ -66,7 +66,9 @@
     <string name="files_new_folder">Create folder</string>
     <string name="files_import">Import file</string>
     <string name="files_rename">Rename</string>
+    <string name="files_rename_menu">Rename…</string>
     <string name="files_delete">Delete</string>
+    <string name="files_delete_menu">Delete…</string>
     <string name="files_new_file_title">New file</string>
     <string name="files_new_folder_title">New folder</string>
     <string name="files_rename_title">Rename %1$s</string>
