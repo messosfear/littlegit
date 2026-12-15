@@ -1,5 +1,7 @@
 package io.github.messosfear.littlegit.ui.repo
 
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.messosfear.littlegit.R
@@ -7,6 +9,7 @@ import io.github.messosfear.littlegit.di.AppContainer
 import io.github.messosfear.littlegit.git.BranchEntry
 import io.github.messosfear.littlegit.git.CommitEntry
 import io.github.messosfear.littlegit.git.FileEntry
+import io.github.messosfear.littlegit.git.GitFailure
 import io.github.messosfear.littlegit.git.GitProgress
 import io.github.messosfear.littlegit.git.PullStrategy
 import io.github.messosfear.littlegit.git.RepoInfo
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 class RepoViewModel(
     private val container: AppContainer,
@@ -30,6 +34,7 @@ class RepoViewModel(
         val commits: List<CommitEntry> = emptyList(),
         val files: List<FileEntry> = emptyList(),
         val currentDir: String = "",
+        val outsideDir: String? = null,
         val busyLabel: String? = null,
         val progress: GitProgress? = null,
         val message: String? = null,
@@ -41,6 +46,7 @@ class RepoViewModel(
     ) {
         val busy: Boolean get() = busyLabel != null
         val stagedCount: Int get() = status?.stagedCount ?: 0
+        val browsingOutside: Boolean get() = outsideDir != null
     }
 
     private data class Snapshot(
@@ -77,7 +83,7 @@ class RepoViewModel(
     }
 
     private suspend fun applySnapshot() {
-        runCatching { snapshot(_state.value.currentDir) }
+        runCatching { snapshot(_state.value.currentDir, _state.value.outsideDir) }
             .onSuccess { snap ->
                 _state.update {
                     it.copy(
@@ -97,12 +103,16 @@ class RepoViewModel(
             }
     }
 
-    private suspend fun snapshot(dir: String): Snapshot {
+    private suspend fun snapshot(dir: String, outsideDir: String?): Snapshot {
         val info = container.gitOps.repoInfo(repoPath)
         val status = container.gitOps.status(repoPath)
         val branches = container.gitOps.branches(repoPath)
         val commits = container.gitOps.log(repoPath, 60)
-        val files = runCatching { container.gitOps.listFiles(repoPath, dir) }.getOrDefault(emptyList())
+        val files = if (outsideDir != null) {
+            listOutside(outsideDir)
+        } else {
+            runCatching { container.gitOps.listFiles(repoPath, dir) }.getOrDefault(emptyList())
+        }
         val pending = if (container.settings.cached.lfsEnabled) {
             runCatching { container.gitOps.pendingLargeFileCount(repoPath) }.getOrDefault(0)
         } else {
@@ -112,12 +122,113 @@ class RepoViewModel(
     }
 
     fun openDir(dir: String) {
-        _state.update { it.copy(currentDir = dir) }
-        viewModelScope.launch {
-            runCatching { container.gitOps.listFiles(repoPath, dir) }
-                .onSuccess { files -> _state.update { it.copy(files = files) } }
-                .onFailure { error -> _state.update { it.copy(error = error.message) } }
+        _state.update { it.copy(currentDir = dir, outsideDir = null) }
+        refreshFiles()
+    }
+
+    /**
+     * Parent of the current directory, walking past the repository root into
+     * the folder that holds the project, like `/..` in a file manager.
+     */
+    fun goUp() {
+        val outside = _state.value.outsideDir
+        if (outside != null) {
+            val parent = File(outside).parentFile ?: return
+            if (parent.absolutePath == outside) return
+            _state.update { it.copy(outsideDir = parent.absolutePath) }
+            refreshFiles()
+            return
         }
+        val dir = _state.value.currentDir
+        if (dir.isNotEmpty()) {
+            openDir(dir.substringBeforeLast('/', ""))
+            return
+        }
+        val parent = File(repoPath).parentFile ?: return
+        _state.update { it.copy(outsideDir = parent.absolutePath) }
+        refreshFiles()
+    }
+
+    fun openOutsideDir(dir: String) {
+        _state.update { it.copy(outsideDir = dir) }
+        refreshFiles()
+    }
+
+    fun enterProject() {
+        _state.update { it.copy(currentDir = "", outsideDir = null) }
+        refreshFiles()
+    }
+
+    private fun refreshFiles() {
+        viewModelScope.launch {
+            val current = _state.value
+            val files = current.outsideDir?.let { listOutside(it) }
+                ?: runCatching { container.gitOps.listFiles(repoPath, current.currentDir) }.getOrDefault(emptyList())
+            _state.update { it.copy(files = files) }
+        }
+    }
+
+    private fun listOutside(dir: String): List<FileEntry> =
+        File(dir).listFiles()
+            ?.filter { it.name != ".git" }
+            ?.map {
+                FileEntry(
+                    name = it.name,
+                    relativePath = it.absolutePath,
+                    isDirectory = it.isDirectory,
+                    size = if (it.isFile) it.length() else 0L,
+                    status = null,
+                )
+            }
+            ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+            .orEmpty()
+
+    private fun childPath(dir: String, name: String): String =
+        if (dir.isEmpty()) name else "$dir/$name"
+
+    fun createFile(dir: String, name: String) = runOperation(str(R.string.repo_busy_creating)) {
+        container.gitOps.createFile(repoPath, childPath(dir, name))
+        str(R.string.files_created, name)
+    }
+
+    fun createDirectory(dir: String, name: String) = runOperation(str(R.string.repo_busy_creating)) {
+        container.gitOps.createDirectory(repoPath, childPath(dir, name))
+        str(R.string.files_created, name)
+    }
+
+    fun rename(entry: FileEntry, newName: String) = runOperation(str(R.string.repo_busy_renaming)) {
+        val parent = entry.relativePath.substringBeforeLast('/', "")
+        container.gitOps.rename(repoPath, entry.relativePath, childPath(parent, newName))
+        str(R.string.files_renamed, entry.name, newName)
+    }
+
+    fun delete(entry: FileEntry) = runOperation(str(R.string.repo_busy_deleting)) {
+        container.gitOps.delete(repoPath, listOf(entry.relativePath))
+        str(R.string.files_deleted, entry.name)
+    }
+
+    fun importFile(dir: String, uri: Uri) {
+        val name = displayName(uri)
+        if (name == null) {
+            _state.update { it.copy(error = str(R.string.files_import_failed)) }
+            return
+        }
+        runOperation(str(R.string.repo_busy_importing)) {
+            val stream = container.appContext.contentResolver.openInputStream(uri)
+                ?: throw GitFailure(str(R.string.files_import_failed))
+            container.gitOps.importFile(repoPath, dir, name, stream)
+            str(R.string.files_imported, name)
+        }
+    }
+
+    private fun displayName(uri: Uri): String? {
+        val resolver = container.appContext.contentResolver
+        val queried = runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        return queried ?: uri.lastPathSegment?.substringAfterLast('/')
     }
 
     fun stage(paths: Collection<String>) = runOperation(str(R.string.repo_busy_staging)) {

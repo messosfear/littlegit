@@ -261,4 +261,113 @@ class GitOpsTest {
         assertEquals(4, log.size)
         assertEquals("commit 2", log.first().summary)
     }
+
+    @Test
+    fun `creates files and folders in the work tree`() = runTest {
+        val remote = seedRemote()
+        val work = File(temp.root, "files")
+        ops.clone(urlOf(remote), work)
+        val path = work.absolutePath
+
+        ops.createFile(path, "notes.txt")
+        assertTrue(File(work, "notes.txt").isFile)
+        assertEquals(0L, File(work, "notes.txt").length())
+
+        ops.createDirectory(path, "src/main")
+        assertTrue(File(work, "src/main").isDirectory)
+
+        ops.createFile(path, "src/main/Main.kt")
+        assertTrue(File(work, "src/main/Main.kt").isFile)
+
+        val status = ops.status(path)
+        assertTrue(status.files.any { it.path == "notes.txt" && it.kind == ChangeKind.UNTRACKED })
+
+        val failure = runCatching { ops.createFile(path, "notes.txt") }.exceptionOrNull()
+        assertTrue(failure is GitFailure)
+    }
+
+    @Test
+    fun `renames files and folders`() = runTest {
+        val remote = seedRemote()
+        val work = File(temp.root, "rename")
+        ops.clone(urlOf(remote), work)
+        val path = work.absolutePath
+
+        ops.createDirectory(path, "docs")
+        ops.createFile(path, "docs/a.md")
+        File(work, "docs/a.md").writeText("# a\n")
+
+        ops.rename(path, "docs/a.md", "docs/b.md")
+        assertFalse(File(work, "docs/a.md").exists())
+        assertEquals("# a\n", File(work, "docs/b.md").readText())
+
+        ops.rename(path, "docs", "papers")
+        assertTrue(File(work, "papers/b.md").isFile)
+        assertFalse(File(work, "docs").exists())
+
+        val failure = runCatching { ops.rename(path, "papers/b.md", "README.md") }.exceptionOrNull()
+        assertTrue(failure is GitFailure)
+    }
+
+    @Test
+    fun `deletes files and folders`() = runTest {
+        val remote = seedRemote()
+        val work = File(temp.root, "delete")
+        ops.clone(urlOf(remote), work)
+        val path = work.absolutePath
+
+        ops.createDirectory(path, "tmp/inner")
+        ops.createFile(path, "tmp/inner/file.txt")
+        ops.createFile(path, "loose.txt")
+
+        ops.delete(path, listOf("loose.txt"))
+        assertFalse(File(work, "loose.txt").exists())
+
+        ops.delete(path, listOf("tmp"))
+        assertFalse(File(work, "tmp").exists())
+        assertTrue(File(work, "README.md").isFile)
+
+        ops.delete(path, listOf("README.md"))
+        val status = ops.status(path)
+        assertTrue(status.files.any { it.path == "README.md" && it.kind == ChangeKind.DELETED })
+    }
+
+    @Test
+    fun `imports a file into the work tree`() = runTest {
+        val remote = seedRemote()
+        val work = File(temp.root, "import")
+        ops.clone(urlOf(remote), work)
+        val path = work.absolutePath
+
+        ops.importFile(path, "", "logo.bin", "binary-data".byteInputStream())
+        assertEquals("binary-data", File(work, "logo.bin").readText())
+
+        ops.importFile(path, "assets", "logo.bin", "nested".byteInputStream())
+        assertEquals("nested", File(work, "assets/logo.bin").readText())
+
+        val failure = runCatching {
+            ops.importFile(path, "assets", "logo.bin", "again".byteInputStream())
+        }.exceptionOrNull()
+        assertTrue(failure is GitFailure)
+    }
+
+    @Test
+    fun `refuses paths outside the work tree and the git folder`() = runTest {
+        val remote = seedRemote()
+        val work = File(temp.root, "guard")
+        ops.clone(urlOf(remote), work)
+        val path = work.absolutePath
+
+        val escape = runCatching { ops.createFile(path, "../outside.txt") }.exceptionOrNull()
+        assertTrue(escape is GitFailure)
+
+        val absolute = runCatching { ops.delete(path, listOf("/etc/hosts")) }.exceptionOrNull()
+        assertTrue(absolute is GitFailure)
+
+        val metadata = runCatching { ops.createFile(path, ".git/hooks/pre-commit") }.exceptionOrNull()
+        assertTrue(metadata is GitFailure)
+
+        assertFalse(File(temp.root, "outside.txt").exists())
+        assertTrue(File(work, ".git").isDirectory)
+    }
 }

@@ -24,6 +24,7 @@ import org.eclipse.jgit.transport.RefSpec
 import org.eclipse.jgit.transport.RemoteRefUpdate
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
@@ -198,6 +199,76 @@ class GitOps(
         file.parentFile?.mkdirs()
         file.writeText(content)
         Unit
+    }
+
+    suspend fun createFile(path: String, relativePath: String) = withContext(Dispatchers.IO) {
+        val workTree = open(path).use { it.repository.workTree }
+        val file = resolveInWorkTree(workTree, relativePath)
+        if (file.exists()) throw GitFailure("${file.name} already exists")
+        file.parentFile?.mkdirs()
+        if (!file.createNewFile()) throw GitFailure("Could not create ${file.name}")
+        Unit
+    }
+
+    suspend fun createDirectory(path: String, relativePath: String) = withContext(Dispatchers.IO) {
+        val workTree = open(path).use { it.repository.workTree }
+        val dir = resolveInWorkTree(workTree, relativePath)
+        if (dir.exists()) throw GitFailure("${dir.name} already exists")
+        if (!dir.mkdirs()) throw GitFailure("Could not create ${dir.name}")
+        Unit
+    }
+
+    suspend fun rename(path: String, from: String, to: String) = withContext(Dispatchers.IO) {
+        val workTree = open(path).use { it.repository.workTree }
+        val source = resolveInWorkTree(workTree, from)
+        val target = resolveInWorkTree(workTree, to)
+        if (!source.exists()) throw GitFailure("${source.name} no longer exists")
+        if (target.exists()) throw GitFailure("${target.name} already exists")
+        target.parentFile?.mkdirs()
+        if (!source.renameTo(target)) throw GitFailure("Could not rename ${source.name}")
+        Unit
+    }
+
+    suspend fun delete(path: String, relativePaths: Collection<String>) = withContext(Dispatchers.IO) {
+        val workTree = open(path).use { it.repository.workTree }
+        relativePaths.forEach { relative ->
+            val file = resolveInWorkTree(workTree, relative)
+            if (file.exists() && !file.deleteRecursively()) throw GitFailure("Could not delete ${file.name}")
+        }
+        Unit
+    }
+
+    suspend fun importFile(
+        path: String,
+        relativeDir: String,
+        fileName: String,
+        source: InputStream,
+    ) = withContext(Dispatchers.IO) {
+        val workTree = open(path).use { it.repository.workTree }
+        val relative = if (relativeDir.isEmpty()) fileName else "$relativeDir/$fileName"
+        val target = resolveInWorkTree(workTree, relative)
+        if (target.exists()) throw GitFailure("$fileName already exists")
+        target.parentFile?.mkdirs()
+        source.use { input -> target.outputStream().use { input.copyTo(it) } }
+        Unit
+    }
+
+    /**
+     * Resolves a work tree relative path and refuses anything that would leave
+     * the work tree or touch the repository metadata.
+     */
+    private fun resolveInWorkTree(workTree: File, relativePath: String): File {
+        if (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+            throw GitFailure("Path is outside the repository")
+        }
+        val root = workTree.canonicalFile
+        val target = File(root, relativePath).canonicalFile
+        val rootPrefix = root.path + File.separator
+        if (!target.path.startsWith(rootPrefix)) throw GitFailure("Path is outside the repository")
+        if (target.path.startsWith(File(root, Constants.DOT_GIT).path + File.separator)) {
+            throw GitFailure("Repository metadata cannot be changed here")
+        }
+        return target
     }
 
     suspend fun deleteLocalCopy(path: String) = withContext(Dispatchers.IO) {

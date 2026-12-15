@@ -1,6 +1,11 @@
 package io.github.messosfear.littlegit.ui.repo
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +28,16 @@ import androidx.compose.material.icons.filled.CallSplit
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -272,7 +281,15 @@ fun RepoDetailScreen(
                         1 -> FilesTab(
                             state = state,
                             onOpenDir = viewModel::openDir,
+                            onOpenOutsideDir = viewModel::openOutsideDir,
                             onOpenFile = { onOpenFile(repoPath, it) },
+                            onGoUp = viewModel::goUp,
+                            onEnterProject = viewModel::enterProject,
+                            onCreateFile = viewModel::createFile,
+                            onCreateFolder = viewModel::createDirectory,
+                            onImportFile = viewModel::importFile,
+                            onRename = viewModel::rename,
+                            onDelete = viewModel::delete,
                         )
 
                         else -> HistoryTab(commits = state.commits)
@@ -599,12 +616,29 @@ private fun ChangeRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FilesTab(
     state: RepoViewModel.UiState,
     onOpenDir: (String) -> Unit,
+    onOpenOutsideDir: (String) -> Unit,
     onOpenFile: (String) -> Unit,
+    onGoUp: () -> Unit,
+    onEnterProject: () -> Unit,
+    onCreateFile: (String, String) -> Unit,
+    onCreateFolder: (String, String) -> Unit,
+    onImportFile: (String, Uri) -> Unit,
+    onRename: (FileEntry, String) -> Unit,
+    onDelete: (FileEntry) -> Unit,
 ) {
+    var target by remember { mutableStateOf<FileEntry?>(null) }
+    var sheetForCurrentDir by remember { mutableStateOf(false) }
+    var prompt by remember { mutableStateOf<FilesPrompt?>(null) }
+    var importDir by remember { mutableStateOf("") }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { onImportFile(importDir, it) }
+    }
+
     Column {
         Row(
             modifier = Modifier
@@ -612,7 +646,7 @@ private fun FilesTab(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (state.currentDir.isNotEmpty()) {
+            if (!state.browsingOutside && state.currentDir.isNotEmpty()) {
                 TextButton(onClick = { onOpenDir(state.currentDir.substringBeforeLast('/', "")) }) {
                     Icon(
                         Icons.Filled.ArrowUpward,
@@ -623,36 +657,203 @@ private fun FilesTab(
                     Text(stringResource(R.string.files_parent))
                 }
             }
+            TextButton(onClick = onGoUp) {
+                Text(stringResource(R.string.files_up), fontFamily = FontFamily.Monospace)
+            }
+            if (!state.browsingOutside) {
+                IconButton(onClick = { sheetForCurrentDir = true }) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.files_new_file),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
             Text(
-                text = "/" + state.currentDir,
+                text = state.outsideDir ?: "/" + state.currentDir,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (state.browsingOutside) {
+                Spacer(Modifier.width(4.dp))
+                AssistChip(
+                    onClick = onEnterProject,
+                    label = { Text(stringResource(R.string.files_back_to_project)) },
+                )
+            }
         }
         if (state.files.isEmpty()) {
-            EmptyState(title = stringResource(R.string.files_empty), body = state.currentDir)
+            EmptyState(
+                title = stringResource(R.string.files_empty),
+                body = state.outsideDir ?: state.currentDir,
+            )
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(state.files, key = { it.relativePath }) { entry ->
                     FileRow(
                         entry = entry,
                         onClick = {
-                            if (entry.isDirectory) onOpenDir(entry.relativePath) else onOpenFile(entry.relativePath)
+                            when {
+                                state.browsingOutside ->
+                                    if (entry.isDirectory) onOpenOutsideDir(entry.relativePath) else target = entry
+                                entry.isDirectory -> onOpenDir(entry.relativePath)
+                                else -> onOpenFile(entry.relativePath)
+                            }
                         },
+                        onLongClick = { target = entry },
                     )
                 }
             }
         }
     }
+
+    val pressed = target
+    if (pressed != null || sheetForCurrentDir) {
+        val dir = when {
+            pressed == null -> state.currentDir
+            pressed.isDirectory -> pressed.relativePath
+            else -> state.currentDir
+        }
+        ModalBottomSheet(
+            onDismissRequest = {
+                target = null
+                sheetForCurrentDir = false
+            },
+        ) {
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Text(
+                    text = pressed?.name ?: stringResource(R.string.files_actions_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                if (state.browsingOutside) {
+                    Text(
+                        text = stringResource(R.string.files_outside_folder),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    )
+                } else {
+                    FilesSheetItem(Icons.Filled.NoteAdd, stringResource(R.string.files_new_file)) {
+                        target = null
+                        sheetForCurrentDir = false
+                        prompt = FilesPrompt.NewFile(dir)
+                    }
+                    FilesSheetItem(Icons.Filled.CreateNewFolder, stringResource(R.string.files_new_folder)) {
+                        target = null
+                        sheetForCurrentDir = false
+                        prompt = FilesPrompt.NewFolder(dir)
+                    }
+                    FilesSheetItem(Icons.Filled.UploadFile, stringResource(R.string.files_import)) {
+                        target = null
+                        sheetForCurrentDir = false
+                        importDir = dir
+                        importer.launch(arrayOf("*/*"))
+                    }
+                    if (pressed != null) {
+                        FilesSheetItem(Icons.Filled.DriveFileRenameOutline, stringResource(R.string.files_rename)) {
+                            target = null
+                            sheetForCurrentDir = false
+                            prompt = FilesPrompt.Rename(pressed)
+                        }
+                        FilesSheetItem(Icons.Filled.DeleteOutline, stringResource(R.string.files_delete)) {
+                            target = null
+                            sheetForCurrentDir = false
+                            prompt = FilesPrompt.Delete(pressed)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    when (val current = prompt) {
+        is FilesPrompt.NewFile -> TextInputDialog(
+            title = stringResource(R.string.files_new_file_title),
+            label = stringResource(R.string.files_name_label),
+            confirmLabel = stringResource(R.string.files_create_action),
+            onConfirm = { name ->
+                prompt = null
+                onCreateFile(current.dir, name)
+            },
+            onDismiss = { prompt = null },
+        )
+
+        is FilesPrompt.NewFolder -> TextInputDialog(
+            title = stringResource(R.string.files_new_folder_title),
+            label = stringResource(R.string.files_name_label),
+            confirmLabel = stringResource(R.string.files_create_action),
+            onConfirm = { name ->
+                prompt = null
+                onCreateFolder(current.dir, name)
+            },
+            onDismiss = { prompt = null },
+        )
+
+        is FilesPrompt.Rename -> TextInputDialog(
+            title = stringResource(R.string.files_rename_title, current.entry.name),
+            label = stringResource(R.string.files_name_label),
+            initialValue = current.entry.name,
+            confirmLabel = stringResource(R.string.files_rename),
+            onConfirm = { name ->
+                prompt = null
+                if (name != current.entry.name) onRename(current.entry, name)
+            },
+            onDismiss = { prompt = null },
+        )
+
+        is FilesPrompt.Delete -> ConfirmDialog(
+            title = stringResource(R.string.files_delete_title, current.entry.name),
+            text = stringResource(R.string.files_delete_body),
+            confirmLabel = stringResource(R.string.files_delete),
+            onConfirm = {
+                prompt = null
+                onDelete(current.entry)
+            },
+            onDismiss = { prompt = null },
+        )
+
+        null -> Unit
+    }
+}
+
+private sealed interface FilesPrompt {
+    data class NewFile(val dir: String) : FilesPrompt
+    data class NewFolder(val dir: String) : FilesPrompt
+    data class Rename(val entry: FileEntry) : FilesPrompt
+    data class Delete(val entry: FileEntry) : FilesPrompt
 }
 
 @Composable
-private fun FileRow(entry: FileEntry, onClick: () -> Unit) {
+private fun FilesSheetItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(16.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileRow(entry: FileEntry, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
