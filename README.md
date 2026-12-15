@@ -15,6 +15,8 @@ with the Monarch grammar pack for editing.
 - Pull (merge, rebase, or fast-forward only) and push.
 - Stage, unstage, discard changes, commit with a message, and browse history.
 - File browser and a code editor with syntax highlighting for ~35 languages.
+- File management in the browser: create files and folders, import a file with
+  the system picker, rename, delete, and step above the project folder with `..`.
 - Git LFS: attribute tracking, clean/smudge filters, upload on push, download on
   clone, pull and branch switch, plus a manual "download large files" action.
 - HTTPS tokens and SSH keys stored encrypted with Android Keystore.
@@ -48,6 +50,10 @@ the LFS batch API (against a mock HTTP server). No mocks are used for Git.
 A GitHub Actions workflow (`.github/workflows/android-debug.yml`) runs the tests,
 builds the debug APK on every push and pull request, and uploads it as the
 `littlegit-debug-apk` artifact.
+
+`.github/workflows/emulator-smoke.yml` boots an API 34 emulator, runs the
+instrumented tests (Git operations, the editor pipeline and the files tab), then
+launches the app and fails if it crashes on start.
 
 ## Using the app
 

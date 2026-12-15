@@ -49,6 +49,17 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 - Grammar compilation runs on a background thread started from
   `EditorLanguageSupport.initialize`; `languageFor` waits for it briefly.
 
+## Files tab
+
+- `GitOps` file operations (`createFile`, `createDirectory`, `rename`, `delete`,
+  `importFile`) all go through `resolveInWorkTree`, which rejects absolute paths,
+  `..` escapes and anything inside `.git`.
+- The files tab tracks a repository relative `currentDir` plus an optional
+  `outsideDir` (absolute). `..` walks past the repository root into the parent
+  folder; outside browsing is read-only and a `Project` chip returns.
+- Menu items that open a dialog carry an ellipsis (`Rename…`, `Delete…`) so the
+  instrumented UI test can tell them apart from the dialog buttons.
+
 ## Emulator checks
 
 `.github/workflows/emulator-smoke.yml` boots an API 34 emulator, runs the
