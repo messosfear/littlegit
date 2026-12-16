@@ -56,6 +56,9 @@ APK output: `app/build/outputs/apk/debug/app-debug.apk`.
   APKs are interchangeable. `android-debug.yml` checks the APK's SHA-256
   certificate digest; regenerating the key breaks that check and forces every
   device to uninstall once.
+- `keystore/littlegit-debug.jks.base64` is the same key in text form. Gradle
+  restores the binary from it when the checkout lost the file, and prints a
+  warning plus a fallback to the default debug key when both are gone.
 
 ## Files tab
 

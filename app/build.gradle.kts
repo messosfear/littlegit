@@ -13,6 +13,51 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val debugKeystoreFile = rootProject.file("keystore/littlegit-debug.jks")
+val debugKeystoreAlias = "littlegit-debug"
+val debugKeystorePassword = "littlegit"
+
+// Kept as base64 as well so a checkout that lost the binary (CRLF conversion,
+// partial clone, archive tool that skips binaries) can restore the same key.
+if (!debugKeystoreFile.isFile) {
+    val encoded = rootProject.file("keystore/littlegit-debug.jks.base64")
+    if (encoded.isFile) {
+        debugKeystoreFile.parentFile.mkdirs()
+        debugKeystoreFile.writeBytes(java.util.Base64.getMimeDecoder().decode(encoded.readText()))
+        logger.lifecycle("Restored the shared debug keystore from ${encoded.name}")
+    }
+}
+
+// A missing or unreadable keystore must not stop the build, but it must be
+// loud: falling back to the per-machine Android debug key silently brings back
+// the "app not installed" update failures this key exists to prevent.
+val debugKeystoreProblem: String? = when {
+    !debugKeystoreFile.isFile ->
+        "Debug keystore not found at ${debugKeystoreFile.absolutePath}"
+    else -> runCatching {
+        java.security.KeyStore.getInstance("PKCS12").apply {
+            debugKeystoreFile.inputStream().use { load(it, debugKeystorePassword.toCharArray()) }
+        }.getKey(debugKeystoreAlias, debugKeystorePassword.toCharArray())
+    }.exceptionOrNull()?.let { error ->
+        "Debug keystore ${debugKeystoreFile.absolutePath} cannot be opened (${error.message})"
+    }
+}
+
+if (debugKeystoreProblem != null) {
+    logger.warn(
+        """
+        |
+        |WARNING: $debugKeystoreProblem
+        |         Debug builds will be signed with the machine's default debug key,
+        |         so they will not install over APKs from CI or another computer.
+        |         Restore the shared key with:
+        |           git checkout -- keystore/littlegit-debug.jks
+        |         and check that .gitattributes keeps the file binary.
+        |
+        """.trimMargin()
+    )
+}
+
 android {
     namespace = "io.github.messosfear.littlegit"
     compileSdk = 35
@@ -31,11 +76,13 @@ android {
     signingConfigs {
         // A checked-in key keeps debug builds from CI and every developer
         // installable over each other; the default debug key is per machine.
-        getByName("debug") {
-            storeFile = rootProject.file("keystore/littlegit-debug.jks")
-            storePassword = "littlegit"
-            keyAlias = "littlegit-debug"
-            keyPassword = "littlegit"
+        if (debugKeystoreProblem == null) {
+            getByName("debug") {
+                storeFile = debugKeystoreFile
+                storePassword = debugKeystorePassword
+                keyAlias = debugKeystoreAlias
+                keyPassword = debugKeystorePassword
+            }
         }
         if (keystoreProperties.getProperty("storeFile") != null) {
             create("release") {

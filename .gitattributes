@@ -1,0 +1,3 @@
+# Keystores must stay byte-for-byte identical or the signature changes.
+*.jks binary
+*.keystore binary

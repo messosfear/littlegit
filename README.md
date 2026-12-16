@@ -57,6 +57,20 @@ workflow installs over a debug APK built locally, keeping app data. The key is
 public on purpose and is only for debug builds; release builds read
 `keystore.properties` as before.
 
+The key is stored twice: `keystore/littlegit-debug.jks` and a base64 copy next
+to it. If a checkout loses the binary — CRLF conversion, a partial clone, an
+archive tool that skips binaries — Gradle restores it from the base64 file, so
+the signature never changes. `.gitattributes` marks the binary as binary for the
+same reason.
+
+If the keystore is missing and cannot be restored, the build still succeeds but
+prints a warning and falls back to the machine's default debug key, which breaks
+installing over other builds. Restore the shared key with:
+
+```bash
+git checkout -- keystore/littlegit-debug.jks
+```
+
 If a device already has a debug build signed with a different key, uninstall it
 once before installing the new APK:
 
