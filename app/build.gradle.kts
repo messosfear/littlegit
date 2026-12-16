@@ -1,3 +1,5 @@
+import java.security.KeyStore
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -23,7 +25,7 @@ if (!debugKeystoreFile.isFile) {
     val encoded = rootProject.file("keystore/littlegit-debug.jks.base64")
     if (encoded.isFile) {
         debugKeystoreFile.parentFile.mkdirs()
-        debugKeystoreFile.writeBytes(java.util.Base64.getMimeDecoder().decode(encoded.readText()))
+        debugKeystoreFile.writeBytes(Base64.getMimeDecoder().decode(encoded.readText()))
         logger.lifecycle("Restored the shared debug keystore from ${encoded.name}")
     }
 }
@@ -35,7 +37,7 @@ val debugKeystoreProblem: String? = when {
     !debugKeystoreFile.isFile ->
         "Debug keystore not found at ${debugKeystoreFile.absolutePath}"
     else -> runCatching {
-        java.security.KeyStore.getInstance("PKCS12").apply {
+        KeyStore.getInstance("PKCS12").apply {
             debugKeystoreFile.inputStream().use { load(it, debugKeystorePassword.toCharArray()) }
         }.getKey(debugKeystoreAlias, debugKeystorePassword.toCharArray())
     }.exceptionOrNull()?.let { error ->
